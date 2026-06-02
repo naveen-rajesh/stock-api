@@ -10,6 +10,7 @@ load_dotenv()
 from routes import stock, market
 from middleware.auth import APIKeyMiddleware
 from middleware.ratelimit import RateLimitMiddleware
+from services.stockdata import StockDataService
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -18,9 +19,9 @@ async def lifespan(app: FastAPI):
     print("🛑 Stock Market API shutting down")
 
 app = FastAPI(
-    title="Stock Market API",
-    description="Real-time stock prices, historical data, and market indices. Free, no API keys needed.",
-    version="2.0.0",
+    title="Real Time Stock API",
+    description="Fast global stock quotes, batch quotes, OHLCV history, market indices, movers, and fundamentals for RapidAPI.",
+    version="2.1.0",
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc"
@@ -37,14 +38,17 @@ app.include_router(market.router, tags=["Market"])
 async def root():
     return {
         "service": "Stock Market API",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "status": "operational",
-        "description": "Real-time stock data powered by yfinance (free, no API keys)",
+        "description": "Low-latency stock data powered by yfinance with short-lived caching",
         "docs": "/docs",
+        "metadata": "/metadata",
         "endpoints": {
             "stock": {
                 "GET /stock/{symbol}": "Current price and basic info",
+                "GET /stock/quotes?symbols=AAPL,MSFT": "Batch current quotes",
                 "GET /stock/{symbol}/history": "OHLCV historical data",
+                "GET /stock/history?symbol={symbol}": "OHLCV historical data",
                 "GET /stock/{symbol}/info": "Detailed fundamentals (P/E, market cap, EPS)"
             },
             "market": {
@@ -58,7 +62,15 @@ async def root():
 
 @app.get("/health", tags=["Health"])
 async def health():
-    return {"status": "ok", "timestamp": time.time()}
+    return {"status": "ok", "service": "real-time-stock-api", "version": "2.1.0", "timestamp": time.time()}
+
+@app.get("/healthz", tags=["Health"])
+async def healthz():
+    return await health()
+
+@app.get("/metadata", tags=["Health"])
+async def metadata():
+    return StockDataService.metadata()
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):

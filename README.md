@@ -1,17 +1,24 @@
 # Stock Market API
 
-Real-time stock prices, historical data, and market indices using **yfinance** (completely free, no API keys needed).
+Low-latency stock quotes, batch quotes, historical OHLCV data, market indices, movers, and fundamentals using **yfinance**.
 
 ## Features
 
-✅ **Real-time stock prices** with change %, volume, market cap, P/E ratio  
+✅ **Fast real-time stock prices** with change %, volume, market cap, highs/lows, and currency  
+✅ **Batch quotes** for up to 25 symbols in one request  
 ✅ **Historical OHLCV data** for any date range  
 ✅ **Detailed fundamentals** (P/E, EPS, debt-to-equity, dividend yield, etc.)  
 ✅ **Major indices tracking** (Nifty50, Sensex, S&P500, NASDAQ, DAX, FTSE)  
 ✅ **Top gainers/losers** for the day  
 ✅ **Stock search** by name or symbol  
 ✅ **Pre-loaded Indian stocks** (TCS, Reliance, Infosys, HDFC, etc.)  
-✅ **No authentication required** • **No rate limits** • **Free forever**
+✅ **RapidAPI-ready** with proxy header support, docs, tests, Vercel deployment, and pricing guidance
+
+## Performance
+
+- Quote responses use `fast_info` first and avoid expensive fundamentals calls.
+- Quotes are cached for 45 seconds, history for 5 minutes, fundamentals for 30 minutes, and market views for 60 seconds.
+- `/stock/quotes` fetches multiple symbols concurrently so apps do not need to call one symbol at a time.
 
 ---
 
@@ -30,6 +37,20 @@ uvicorn main:app --reload --port 8000
 ```
 
 Visit `http://localhost:8000/docs` for interactive Swagger UI.
+
+### Vercel
+
+This repo is configured for Vercel Python Functions:
+
+```bash
+npx vercel@latest deploy --prod
+```
+
+Set these optional environment variables in Vercel:
+
+- `RAPIDAPI_PROXY_SECRET`: validates requests coming through RapidAPI when configured.
+- `API_KEYS`: comma-separated keys for direct, non-RapidAPI access.
+- `DEFAULT_TIER`: app-side backstop tier, defaults to `free`.
 
 ---
 
@@ -51,17 +72,43 @@ curl http://localhost:8000/stock/TCS.NS
   "success": true,
   "data": {
     "symbol": "TCS.NS",
-    "name": "Tata Consultancy Services Limited",
+    "resolved_symbol": "TCS.NS",
     "current_price": 2394.4,
     "change": -7.0,
     "change_percent": -0.29,
+    "open": 2401.2,
+    "previous_close": 2401.4,
     "volume": 3791556,
     "market_cap": 8663148265472,
-    "pe_ratio": 17.61,
     "52_week_high": 3630.5,
     "52_week_low": 2346.2,
-    "dividend_yield": 5.18,
-    "beta": 0.289
+    "currency": "INR",
+    "cache": "miss"
+  }
+}
+```
+
+#### `GET /stock/quotes?symbols=AAPL,MSFT,RELIANCE`
+Get current quotes for multiple symbols in one request.
+
+**Example:**
+```bash
+curl "http://localhost:8000/stock/quotes?symbols=AAPL,MSFT,RELIANCE"
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "requested": 3,
+  "count": 3,
+  "missing": [],
+  "data": {
+    "AAPL": {
+      "symbol": "AAPL",
+      "current_price": 200.0,
+      "change_percent": 1.5
+    }
   }
 }
 ```
@@ -97,6 +144,12 @@ curl "http://localhost:8000/stock/RELIANCE/history?days=7"
     }
   ]
 }
+```
+
+You can also call the same history endpoint with the symbol as a query parameter:
+
+```bash
+curl "http://localhost:8000/stock/history?symbol=RELIANCE&days=7"
 ```
 
 ---
@@ -236,6 +289,7 @@ For convenience, these Indian stocks are pre-loaded (no exchange suffix needed):
 | BSE Sensex | SENSEX |
 | S&P 500 | SP500 |
 | NASDAQ | NASDAQ |
+| Dow Jones | DOWJONES |
 | DAX | DAX |
 | FTSE 100 | FTSE |
 
@@ -327,7 +381,7 @@ curl "http://localhost:8000/market/movers?market=us&limit=5"
 
 ## Data Source
 
-This API uses **yfinance** which fetches data from Yahoo Finance in real-time.
+This API uses **yfinance** which fetches data from Yahoo Finance in real time. Data freshness depends on Yahoo Finance availability and market trading hours.
 
 - **No API keys required**
 - **No rate limiting**
@@ -377,56 +431,3 @@ MIT - Free to use and modify.
 ## Support
 
 For issues or feature requests, create an issue in the repository.
-}
-```
-
-Errors:
-```json
-{
-  "error": "rate_limit_exceeded",
-  "message": "You've hit the free plan limit of 10 req/min.",
-  "retry_after_seconds": 43,
-  "upgrade": "https://studyapi.dev/pricing"
-}
-```
-
----
-
-## Deploy to Railway
-
-```bash
-railway login
-railway init
-railway up
-railway domain
-```
-
-Set env vars from `.env.example` in the Railway dashboard.
-
----
-
-## Architecture
-
-```
-Client
-  │
-  ▼
-FastAPI App (main.py)
-  ├── APIKeyMiddleware   → validates key, attaches plan to request.state
-  ├── RateLimitMiddleware → per-key per-minute throttle (swap for Redis)
-  │
-  ├── /v1/transcript  → services/youtube.py (youtube-transcript-api)
-  └── /v1/summary     → services/llm.py (local extractive summaries)
-```
-
----
-
-## Monetization Checklist
-
-- [ ] Deploy to Railway / Fly.io / Render
-- [ ] Add real DB (SQLite → Postgres)
-- [ ] Add Stripe webhook for key provisioning
-- [ ] List on RapidAPI
-- [ ] Build a simple landing page (studyapi.dev)
-- [ ] Post on IndieHackers, Product Hunt, Twitter/X
-- [ ] Reach out to EdTech SaaS founders on LinkedIn

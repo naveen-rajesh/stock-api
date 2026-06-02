@@ -10,12 +10,14 @@ _rate_store: dict = defaultdict(lambda: {"count": 0, "window_start": time.time()
 
 # Requests per minute per plan
 PLAN_LIMITS = {
-    "free":       10,
-    "pro":        60,
-    "enterprise": 300,
+    "free": 30,
+    "basic": 60,
+    "pro": 180,
+    "ultra": 500,
+    "enterprise": 1000,
 }
 
-UNPROTECTED = {"/", "/health", "/docs", "/redoc", "/openapi.json"}
+UNPROTECTED = {"/", "/health", "/healthz", "/docs", "/redoc", "/openapi.json", "/metadata"}
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
@@ -23,14 +25,15 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         api_key = (
-            request.headers.get("x-api-key") or
-            request.query_params.get("api_key")
+            getattr(request.state, "api_key", None)
+            or request.headers.get("x-rapidapi-key")
+            or request.headers.get("x-api-key")
+            or request.query_params.get("api_key")
+            or (request.client.host if request.client else "anonymous")
         )
-        if not api_key:
-            return await call_next(request)
 
         plan = getattr(request.state, "plan", "free")
-        rpm  = PLAN_LIMITS.get(plan, 10)
+        rpm = PLAN_LIMITS.get(plan, PLAN_LIMITS["free"])
 
         store = _rate_store[api_key]
         now   = time.time()
@@ -54,7 +57,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                     "error": "rate_limit_exceeded",
                     "message": f"You've hit the {plan} plan limit of {rpm} req/min.",
                     "retry_after_seconds": retry_after,
-                    "upgrade": "https://studyapi.dev/pricing"
+                    "upgrade": "Upgrade in RapidAPI to increase your quota."
                 }
             )
 
