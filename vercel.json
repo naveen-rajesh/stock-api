@@ -4,13 +4,28 @@
     {
       "src": "api/index.py",
       "use": "@vercel/python"
+    },
+    {
+      "src": "api/health.py",
+      "use": "@vercel/python"
+    },
+    {
+      "src": "api/metadata.py",
+      "use": "@vercel/python"
     }
   ],
   "routes": [
+    {
+      "src": "/healthz?",
+      "dest": "api/health.py"
+    },
+    {
+      "src": "/metadata",
+      "dest": "api/metadata.py"
+    },
     {
       "src": "/(.*)",
       "dest": "api/index.py"
     }
   ]
 }
-

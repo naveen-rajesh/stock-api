@@ -9,9 +9,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-import pandas as pd
-import yfinance as yf
-
 
 QUOTE_TTL_SECONDS = 45
 HISTORY_TTL_SECONDS = 300
@@ -23,6 +20,37 @@ MAX_WORKERS = 8
 _SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,19}$")
 _CACHE_LOCK = threading.Lock()
 _CACHE: Dict[str, Tuple[float, Any]] = {}
+
+
+class _LazyModule:
+    def __init__(self, module_name: str):
+        object.__setattr__(self, "_module_name", module_name)
+        object.__setattr__(self, "_module", None)
+        object.__setattr__(self, "_overrides", {})
+
+    def _load(self) -> Any:
+        module = object.__getattribute__(self, "_module")
+        if module is None:
+            module_name = object.__getattribute__(self, "_module_name")
+            module = __import__(module_name)
+            object.__setattr__(self, "_module", module)
+        return module
+
+    def __getattr__(self, name: str) -> Any:
+        overrides = object.__getattribute__(self, "_overrides")
+        if name in overrides:
+            return overrides[name]
+        return getattr(self._load(), name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name in {"_module_name", "_module", "_overrides"}:
+            object.__setattr__(self, name, value)
+            return
+        object.__getattribute__(self, "_overrides")[name] = value
+
+
+pd = _LazyModule("pandas")
+yf = _LazyModule("yfinance")
 
 
 def _now_iso() -> str:
@@ -49,7 +77,7 @@ def _set_cached(key: str, value: Any, ttl_seconds: int) -> Any:
 
 def _safe_float(value: Any) -> Optional[float]:
     try:
-        if value is None or pd.isna(value):
+        if value is None or value != value:
             return None
         return round(float(value), 6)
     except (TypeError, ValueError):
@@ -58,7 +86,7 @@ def _safe_float(value: Any) -> Optional[float]:
 
 def _safe_int(value: Any) -> Optional[int]:
     try:
-        if value is None or pd.isna(value):
+        if value is None or value != value:
             return None
         return int(value)
     except (TypeError, ValueError):
@@ -96,7 +124,7 @@ def _clean_symbol(symbol: str) -> str:
     return cleaned
 
 
-def _quote_from_frame(symbol: str, resolved_symbol: str, df: pd.DataFrame) -> Optional[Dict[str, Any]]:
+def _quote_from_frame(symbol: str, resolved_symbol: str, df: Any) -> Optional[Dict[str, Any]]:
     if df.empty or "Close" not in df:
         return None
 
@@ -132,7 +160,7 @@ def _quote_from_frame(symbol: str, resolved_symbol: str, df: pd.DataFrame) -> Op
     }
 
 
-def _download_quote_frames(symbols: List[str]) -> Dict[str, pd.DataFrame]:
+def _download_quote_frames(symbols: List[str]) -> Dict[str, Any]:
     data = yf.download(
         tickers=" ".join(symbols),
         period="5d",
@@ -146,7 +174,7 @@ def _download_quote_frames(symbols: List[str]) -> Dict[str, pd.DataFrame]:
     if data.empty:
         return {}
 
-    frames: Dict[str, pd.DataFrame] = {}
+    frames: Dict[str, Any] = {}
     for symbol in symbols:
         frame = _extract_symbol_frame(data, symbol, len(symbols) == 1)
         if frame is not None and not frame.empty:
@@ -154,7 +182,7 @@ def _download_quote_frames(symbols: List[str]) -> Dict[str, pd.DataFrame]:
     return frames
 
 
-def _extract_symbol_frame(data: pd.DataFrame, symbol: str, single_symbol: bool) -> Optional[pd.DataFrame]:
+def _extract_symbol_frame(data: Any, symbol: str, single_symbol: bool) -> Optional[Any]:
     if not isinstance(data.columns, pd.MultiIndex):
         return data if single_symbol else None
 
