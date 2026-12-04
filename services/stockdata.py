@@ -48,6 +48,10 @@ class _LazyModule:
             return
         object.__getattribute__(self, "_overrides")[name] = value
 
+    def __delattr__(self, name: str) -> None:
+        # undoes a __setattr__ override (test fakes); the real module is untouched
+        object.__getattribute__(self, "_overrides").pop(name, None)
+
 
 pd = _LazyModule("pandas")
 yf = _LazyModule("yfinance")
