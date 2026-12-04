@@ -122,3 +122,30 @@ def test_rapidapi_proxy_secret(monkeypatch):
         headers={"X-RapidAPI-Key": "test", "X-RapidAPI-Proxy-Secret": "wrong"},
     )
     assert response.status_code == 403
+
+
+def test_fake_rapidapi_header_cannot_skip_api_keys(monkeypatch):
+    monkeypatch.setattr("services.stockdata.yf.Ticker", FakeTicker)
+    monkeypatch.setenv("API_KEYS", "real-key")
+    monkeypatch.delenv("RAPIDAPI_PROXY_SECRET", raising=False)
+    assert client.get("/stock/AAPL", headers={"X-RapidAPI-Key": "made-up"}).status_code == 401
+    assert client.get("/stock/AAPL", headers={"X-API-Key": "real-key"}).status_code == 200
+
+
+def test_rapidapi_with_correct_secret(monkeypatch):
+    monkeypatch.setattr("services.stockdata.yf.Ticker", FakeTicker)
+    monkeypatch.setenv("RAPIDAPI_PROXY_SECRET", "secret")
+    ok = client.get("/stock/AAPL", headers={"X-RapidAPI-Key": "k", "X-RapidAPI-Proxy-Secret": "secret"})
+    assert ok.status_code == 200 and ok.headers["X-API-Auth-Source"] == "rapidapi"
+    assert client.get("/stock/AAPL", headers={"X-RapidAPI-Key": "k"}).status_code == 403
+
+
+def test_lambda_handler_serves_health():
+    from lambda_handler import handler
+    event = {"version": "2.0", "routeKey": "$default", "rawPath": "/health", "rawQueryString": "",
+             "headers": {"host": "x.execute-api.ap-south-1.amazonaws.com"},
+             "requestContext": {"http": {"method": "GET", "path": "/health", "sourceIp": "1.2.3.4",
+                                         "protocol": "HTTP/1.1"}, "stage": "$default"},
+             "isBase64Encoded": False}
+    out = handler(event, None)
+    assert out["statusCode"] == 200 and '"status":"ok"' in out["body"]

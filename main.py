@@ -74,4 +74,7 @@ async def metadata():
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal_server_error", "message": str(exc)})
+    # don't echo exception text to callers: it can leak internals
+    print(f"unhandled error on {request.url.path}: {exc!r}")
+    return JSONResponse(status_code=500, content={"error": "internal_server_error",
+                                                  "message": "Something went wrong fetching that data."})
