@@ -2,10 +2,11 @@
 
 ## Production Setup
 
-Use the Vercel production URL as the RapidAPI target URL:
+Use the API Gateway URL as the RapidAPI target URL. It's the `ApiUrl` output of
+the `stock-api` CloudFormation stack (also printed in each deploy's job summary):
 
 ```text
-https://real-time-stock-api.vercel.app
+https://<api-id>.execute-api.ap-south-1.amazonaws.com
 ```
 
 RapidAPI proxy host:
@@ -16,7 +17,7 @@ real-time-stock-api.p.rapidapi.com
 
 Recommended private proxy secret:
 
-- Add `RAPIDAPI_PROXY_SECRET` in Vercel.
+- Add `RAPIDAPI_PROXY_SECRET` as a GitHub Actions secret; the next deploy passes it to Lambda.
 - Add the same value as a RapidAPI secret header named `X-RapidAPI-Proxy-Secret`.
 - RapidAPI users should only see `X-RapidAPI-Key` and `X-RapidAPI-Host`.
 

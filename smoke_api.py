@@ -1,7 +1,7 @@
 """Small manual smoke tester for a deployed stock API.
 
 Usage:
-    python smoke_api.py https://real-time-stock-api.vercel.app
+    python smoke_api.py https://<api-id>.execute-api.ap-south-1.amazonaws.com
 
 For RapidAPI, set these environment variables instead of hard-coding keys:
     RAPIDAPI_KEY=... RAPIDAPI_HOST=real-time-stock-api.p.rapidapi.com python smoke_api.py https://real-time-stock-api.p.rapidapi.com

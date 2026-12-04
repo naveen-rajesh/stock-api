@@ -12,7 +12,7 @@ Low-latency stock quotes, batch quotes, historical OHLCV data, market indices, m
 ✅ **Top gainers/losers** for the day  
 ✅ **Stock search** by name or symbol  
 ✅ **Pre-loaded Indian stocks** (TCS, Reliance, Infosys, HDFC, etc.)  
-✅ **RapidAPI-ready** with proxy header support, docs, tests, Vercel deployment, and pricing guidance
+✅ **RapidAPI-ready** with proxy-secret checks, docs, tests, AWS deployment, and pricing guidance
 
 ## Performance
 
@@ -27,7 +27,7 @@ Low-latency stock quotes, batch quotes, historical OHLCV data, market indices, m
 ### Installation
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 ### Run the Server
@@ -38,19 +38,32 @@ uvicorn main:app --reload --port 8000
 
 Visit `http://localhost:8000/docs` for interactive Swagger UI.
 
-### Vercel
+### AWS (Lambda + API Gateway)
 
-This repo is configured for Vercel Python Functions:
+The API runs on AWS Lambda behind an API Gateway HTTP API, defined in
+`template.yaml` (AWS SAM). FastAPI is served through Mangum; yfinance's cache is
+pointed at `/tmp` because the rest of Lambda's filesystem is read-only.
+
+Every push to `main` runs the tests and then deploys from GitHub Actions
+(`.github/workflows/deploy.yml`). The workflow signs in to AWS with a
+short-lived OIDC role, so no AWS access keys are stored anywhere.
+
+One-time setup:
+
+1. Create the deploy role from `infra/github-oidc.yaml` (CloudFormation, any
+   region; set `CreateProvider=false` if the account already trusts GitHub).
+2. Put its `RoleArn` output in the repo's Actions variable `AWS_DEPLOY_ROLE_ARN`.
+3. Optional secrets: `RAPIDAPI_PROXY_SECRET` (only RapidAPI traffic gets in) and
+   `API_KEYS` (comma-separated keys for direct access).
+
+Deploy by hand instead:
 
 ```bash
-npx vercel@latest deploy --prod
+sam build && sam deploy --parameter-overrides RapidApiProxySecret=... ApiKeys=...
 ```
 
-Set these optional environment variables in Vercel:
-
-- `RAPIDAPI_PROXY_SECRET`: validates requests coming through RapidAPI when configured.
-- `API_KEYS`: comma-separated keys for direct, non-RapidAPI access.
-- `DEFAULT_TIER`: app-side backstop tier, defaults to `free`.
+The stack prints `ApiUrl`; that is the RapidAPI base URL. API Gateway throttles
+at 20 requests/second (burst 50) as a cost ceiling.
 
 ---
 

@@ -1,0 +1,51 @@
+name: test-and-deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write     # lets the job ask GitHub for an OIDC token, swapped for AWS credentials
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+      - run: sam build
+      - run: >
+          sam deploy
+          --parameter-overrides
+          RapidApiProxySecret="${{ secrets.RAPIDAPI_PROXY_SECRET }}"
+          ApiKeys="${{ secrets.API_KEYS }}"
+      - name: smoke test the live API
+        run: |
+          URL=$(aws cloudformation describe-stacks --stack-name stock-api --region ap-south-1 \
+                --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+          echo "API: $URL" >> "$GITHUB_STEP_SUMMARY"
+          curl -fsS --max-time 30 "$URL/health"

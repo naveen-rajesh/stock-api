@@ -1,0 +1,67 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Real Time Stock API on Lambda behind an API Gateway HTTP API
+
+Parameters:
+  RapidApiProxySecret:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: RapidAPI's proxy secret; when set, only requests through RapidAPI get in
+  ApiKeys:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Comma-separated keys for direct (non-RapidAPI) access
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    MemorySize: 1024      # pandas imports noticeably faster with more CPU, which comes with memory
+    Timeout: 25
+    Environment:
+      Variables:
+        RAPIDAPI_PROXY_SECRET: !Ref RapidApiProxySecret
+        API_KEYS: !Ref ApiKeys
+        DEFAULT_TIER: free
+        XDG_CACHE_HOME: /tmp/.cache
+
+Resources:
+  StockApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: stock-api
+      CodeUri: .
+      Handler: lambda_handler.handler
+      Events:
+        Root:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StockHttpApi
+            Path: /
+            Method: ANY
+        Everything:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StockHttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+  StockHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50     # a hard ceiling so a runaway client can't run up a bill
+        ThrottlingRateLimit: 20
+
+  StockApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/stock-api
+      RetentionInDays: 14
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the API (use this as the RapidAPI base URL)
+    Value: !Sub "https://${StockHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
