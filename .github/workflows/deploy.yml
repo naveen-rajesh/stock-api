@@ -38,11 +38,20 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-south-1
       - run: sam build
-      - run: >
-          sam deploy
-          --parameter-overrides
-          RapidApiProxySecret="${{ secrets.RAPIDAPI_PROXY_SECRET }}"
-          ApiKeys="${{ secrets.API_KEYS }}"
+      - name: sam deploy
+        env:
+          PROXY_SECRET: ${{ secrets.RAPIDAPI_PROXY_SECRET }}
+          API_KEYS: ${{ secrets.API_KEYS }}
+        run: |
+          # SAM rejects empty parameter values, so only pass the ones that are set
+          params=()
+          [ -n "$PROXY_SECRET" ] && params+=("RapidApiProxySecret=$PROXY_SECRET")
+          [ -n "$API_KEYS" ] && params+=("ApiKeys=$API_KEYS")
+          if [ ${#params[@]} -gt 0 ]; then
+            sam deploy --parameter-overrides "${params[@]}"
+          else
+            sam deploy
+          fi
       - name: smoke test the live API
         run: |
           URL=$(aws cloudformation describe-stacks --stack-name stock-api --region ap-south-1 \
